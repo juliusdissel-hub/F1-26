@@ -1237,18 +1237,23 @@ function faultPen(A,B,h,vA,vB,closing){
   if(S.colPen===false||state!=='race'||mode==='tt'||closing<2.2)return;
   const o=A===me?B:B===me?A:null;if(!o)return;
   const dx=B.x-A.x,dz=B.z-A.z,d=Math.hypot(dx,dz)||1,ux=dx/d,uz=dz/d,shA=vA[0]*ux+vA[1]*uz,shB=-(vB[0]*ux+vB[1]*uz);   // Anteil jedes Autos an der Annäherung
-  const mine=A===me?shA:shB,his=A===me?shB:shA,culprit=mine>his+1.4?me:his>mine+1.4?o:null;
+  const mine=A===me?shA:shB,his=A===me?shB:shA,culprit=(mine>his+2.4&&mine>his*1.7)?me:(his>mine+2.4&&his>mine*1.7)?o:null;   // nur bei klarer Hauptschuld, sonst Rennunfall
   if(!culprit||raceT-(culprit._cpT||-99)<3.5)return;
+  const victim=culprit===me?o:me;victim._vic=raceT;
+  if(culprit._vic&&raceT-culprit._vic<2.2)return;   // selbst gerade getroffen und in den Gegner geschoben: keine Strafe
+  if(raceT<8&&culprit===me&&mine<9)return;           // Startgetümmel
+  if(culprit.pit||o.pit||(culprit.v<8&&o.v>12&&culprit===me))return;
   culprit._cpT=raceT;
   // Stufe nach Stärke; absichtlich wirkende Kollisionen (seitlich hineingelenkt) eine Stufe höher
   const cv=culprit===A?vA:vB,fx=culprit===A?Math.sin(A.h):Math.sin(B.h),fz=culprit===A?Math.cos(A.h):Math.cos(B.h),ux2=culprit===A?ux:-ux,uz2=culprit===A?uz:-uz;
-  const lat=Math.abs(ux2*fz-uz2*fx)>.8&&Math.max(mine,his)>5;   // Annäherung überwiegend von der Seite
-  let tier=colTier(Math.max(closing,Math.max(mine,his)*.9));if(lat)tier=Math.min(5,tier+1);
+  const lat=Math.abs(ux2*fz-uz2*fx)>.85&&Math.max(mine,his)>7;   // Annäherung überwiegend von der Seite
+  const pt=c=>c<3.2?0:c<7?1:c<11?2:c<16?3:c<24?4:5;let tier=pt(Math.max(closing,Math.max(mine,his))*.9);if(lat&&tier>=2)tier=Math.min(5,tier+1);   // Strafstufen milder als Schadensstufen
+  if(tier===0)return;
   culprit.cols=(culprit.cols||0)+1;
   if(tier<=1){culprit.warn=(culprit.warn||0)+1;
     if(culprit.warn%3!==0){if(culprit===me)say('Verwarnung ('+(culprit.warn%3)+'/3) · '+COL_T[tier]+' verursacht',2.8);return}
   }
-  const sec=[0,5,5,10,15,30][tier]+(culprit.cols>=3&&tier>=2?5:0);
+  const sec=[0,5,5,10,15,30][tier]+(culprit.cols>=4&&tier>=3?5:0);
   const nm=(lat?'Absichtliche Kollision':COL_T[tier])+(tier>=4?' verursacht':'');
   if(INV.on()){INV.add(culprit,sec,tier,lat,nm,culprit===me?null:me);return}
   culprit.pen=(culprit.pen||0)+sec;
@@ -1877,7 +1882,7 @@ function updateHud(dt){
   $('tower').innerHTML=order.map((o,i)=>{const gap=i?'+'+(Math.max(0,order[0].prog-o.prog)/Math.max(35,o.v)).toFixed(1):'Führt';
     return `<div class="${o===me?'me':''}"><b>${i+1}</b><span class="sw" style="height:12px;margin:2px 0 0;background:#${o.team[1].toString(16).padStart(6,'0')}"></span>${o===me?(LV.on&&LV.name?LV.name.slice(0,3).toUpperCase():'DU'):o.name.split(' ')[1].slice(0,3).toUpperCase()}<em>${o.pit?'BOX':mode==='tt'?'':gap}</em></div>`}).join('');
   const rec=records[recKey()];
-  $('times').innerHTML=(mode==='tt'?'':`<b>P${pos}/${cars.length}</b> · `)+`Runde ${Math.max(1,c.lap)}${mode==='tt'?'':'/'+sel.laps}<strong>${fmt(c.lap?raceT-c.lapStart:0)}</strong>Letzte ${fmt(c.last)}<br>Beste ${fmt(c.best)}<br>${c.pen?`<span style="color:var(--gold)">Strafe +${c.pen} s</span><br>`:''}<span style="color:var(--purple)">Rekord ${fmt(rec)}</span><div id="sect">${[0,1,2].map(k=>{const live=c.lap&&k===c.sec,v=c.cur[k],cl=v?'s'+c.curC[k]:'',old=c.lastS[k];return `<div><i>S${k+1}</i><span class="${cl}">${v?fmtS(v):live?fmtS(raceT-c.secT):'–'}</span> <span class="s${c.lastC[k]||'y'}" style="opacity:.55;min-width:0">${old?fmtS(old):''}</span></div>`}).join('')}</div>`;
+  $('times').innerHTML=(mode==='tt'?'':`<b>P${pos}/${cars.length}</b> · `)+`Runde ${Math.max(1,c.lap)}${mode==='tt'?'':'/'+sel.laps}<strong>${fmt(c.lap?raceT-c.lapStart:0)}</strong>Letzte ${fmt(c.last)}<br>Beste ${fmt(c.best)}<br>${c.pen?`<span style="color:var(--gold)">Strafe +${c.pen} s</span><br>`:''}<span style="color:var(--purple)">Rekord ${fmt(rec)}</span><div id="sect">${[0,1,2].map(k=>{const live=c.lap&&k===c.sec,v=c.cur[k],cl=v?'s'+c.curC[k]:'',old=c.lastS[k];return `<div><i>S${k+1}</i><span class="${cl}">${v?fmtS(v):live?fmtS(raceT-c.secT):'–'}</span> <span class="s${c.lastC[k]||'y'}" style="opacity:.55;min-width:0">${old?fmtS(old):''}</span></div>`}).join('')}</div>${SC.hud()}`;
   if(track.rally&&c===me){const nm=track.rp[c.i].n;if(c._surf!==nm){if(c._surf)say('Belag: '+nm,2.2);c._surf=nm}}
   flagLogic(c);
   const t=TYRES[c.tyre];
@@ -2171,7 +2176,7 @@ function pauseMenu(){
 }
 function resume(){paused=false;ui.hidden=true}
 function finish(){
-  state='end';try{INV.resolve()}catch(e){}
+  state='end';try{INV.resolve();if(SC.on){say('Rennen unter Safety Car beendet · keine Überholungen',4);SC.off(true)}}catch(e){}
   const Lf=track.len,eff=c=>c.done?c.done:raceT+Math.max(0,sel.laps*Lf-c.prog)/Math.max(c.v,28)+(c.pen||0);   // Strafen zählen auch für Autos, die noch nicht im Ziel sind
   order=[...cars].sort((a,b)=>eff(a)-eff(b));
   const res=order.map((c,i)=>({c,i,pts:CX.pts(i)})),pos=order.indexOf(me)+1;
@@ -2202,6 +2207,7 @@ function mirInit(){
 }
 function renderAll(){
   try{WX.step();TD.step();SC.draw();RD.tick();ST.update()}catch(e){}
+  try{const tm=$('times'),mn=$('mini');if(tm&&mn&&!hud.hidden){const y=tm.offsetTop+tm.offsetHeight+8;if(mn._y!==y){mn._y=y;mn.style.top=y+'px'}}}catch(e){}
   try{hlFrame()}catch(e){}
   const el=$('mirror'),want=S.mirror==='an'&&me&&(state==='race'||state==='count')&&!paused&&!hud.hidden;
   if(want!==mirOn){mirOn=want;el.hidden=!want}
@@ -2836,6 +2842,14 @@ RD.tick=function(){
   const c=me,L=track.len,st=RD.st;
   if(!st.start&&raceT>3&&state==='race'){st.start=1;RD.say('Rennstart! '+(S.tyreTemp!=='aus'&&c.tt!=null&&c.tt<80?'Die Reifen sind noch nicht auf Temperatur, vorsichtig angehen.':'Reifen passen, volle Attacke.'),1,'start')}
   if(c.pit||c.done||c.lap<1)return;
+  {const why=ST.dmgWhy(c);
+   if(why){if(!c.pitReq&&sel.laps-c.lap>=1){c.pitReq=true}
+     if(sel.laps-c.lap>=1){if(raceT-(st.dmgT||-99)>(c.lost?18:28)){st.dmgT=raceT;RD.say(why+'! Sofort an die Box, Box, Box!'+(S.pitAssist!=='aus'?' Der Boxen-Assistent übernimmt an der Einfahrt.':' Rechts in die Einfahrt abbiegen.'),2,'dmg'+(c.lost||0))}}
+     else if(raceT-(st.dmgT||-99)>30){st.dmgT=raceT;RD.say(why+'. Letzte Runde, bring das Auto vorsichtig ins Ziel.',1)}}
+   else if(c.pitReq&&!c.pit&&raceT-(st.reqT||-99)>30){
+     let rs='Boxenstopp ist angefordert';const per=VH.per?VH.per(c):0,left=Math.max(0,sel.laps-c.prog/track.len);
+     if(S.fuelMgmt!=='aus'&&per&&c.fuel<per*left*.98)rs='Der Sprit reicht nicht bis ins Ziel';else if(c.wear>.6)rs='Die Reifen sind verbraucht';else if(c.defect||(VH.low&&VH.low(c)))rs='Technischer Defekt';
+     st.reqT=raceT;RD.say(rs+': Box, Box!',2,'req')}}
   let ahead=null,back=null,ga=1e9,gb=1e9;
   for(const o of cars){if(o===c||o.pit||o.done)continue;const d=o.prog-c.prog;if(d>0&&d<ga){ga=d;ahead=o}if(d<0&&-d<gb){gb=-d;back=o}}
   const sp=Math.max(c.v,12);
@@ -2969,20 +2983,21 @@ SC.mk=function(){
 SC.deploy=function(){
   if(typeof PIT==='undefined')return;
   const live=cars.filter(o=>!o.pit&&!o.done);if(!live.length)return;let lead=live[0];for(const o of live)if(o.prog>lead.prog)lead=o;
-  SC.mk();SC.on=true;SC.state='run';SC.t0=raceT;SC.p=lead.prog+45;SC.p0=SC.p;SC.v=Math.max(22,lead.v*.9);SC.closed=true;SC.lapStart=lead.lap;SC.hidden=false;SC.mesh.visible=true;SC.prevD=null;
+  SC.mk();SC.on=true;SC.state='run';SC.t0=raceT;SC.need=(sel.laps<=5?1.4:sel.laps<=10?2.3:3.2)+Math.random()*1.1;SC.under=(sel.laps-lead.lap<=1)||(sel.laps-lead.lap<=3&&Math.random()<.4);   // Rennende hinter dem Safety Car möglich
+  SC.p=lead.prog+45;SC.p0=SC.p;SC.v=Math.max(22,lead.v*.9);SC.closed=true;SC.lapStart=lead.lap;SC.hidden=false;SC.mesh.visible=true;SC.prevD=null;
   if(vscOn){vscOn=false;flagOff('v')}
   flagOn('v','SAFETY CAR · Kolonne bilden, Abstand halten, Überholverbot, Boxeneinfahrt gesperrt',0);say('SAFETY CAR',3);
   RD.say('Safety Car! Kolonne bilden, Tempo raus, nicht überholen. Die Boxeneinfahrt ist gesperrt, bis die Spitze die Linie passiert hat.',2,'sc');
   for(const o of cars){if(o.ai&&o!==me&&!o.pit&&o.wear>.3&&o.lap<sel.laps-1&&Math.random()<.45)o.pitReq=true}
-  me._scO=0;me._scd=null;
+  me._scO=0;me._scd=null;me._scDl=0;
 };
 SC.flag=function(c,stopped,longStop){
   if(S.sc==='aus'||K.rally||mode==='tt'||state!=='race'||raceT<8||typeof PIT==='undefined')return;
-  if(!SC.on){if(redT<=0&&raceT-SC.lastEnd>40&&(stopped>=2||(longStop>0&&SC.roll<.55)))SC.deploy();return}
+  if(!SC.on){if(redT<=0&&raceT-SC.lastEnd>40&&Math.max(...cars.map(o=>o.lap||0))<=sel.laps&&(stopped>=2||(longStop>0&&SC.roll<.55)))SC.deploy();return}
   const L=track.len,live=cars.filter(o=>!o.pit&&!o.done);let lead=live[0];for(const o of live)if(!lead||o.prog>lead.prog)lead=o;
   const ml=Math.max(...cars.map(o=>o.lap||0));
   if(SC.closed&&ml>SC.lapStart){SC.closed=false;RD.say('Boxengasse ist wieder offen. Günstiger Stopp möglich.',1,'scopen');ST.react('sc')}
-  if(SC.state==='run'&&raceT-SC.t0>25&&stopped===0&&longStop===0&&(SC.p-SC.p0)/L>=1.9||SC.state==='run'&&raceT-SC.t0>260){
+  if(SC.state==='run'&&raceT-SC.t0>25&&stopped===0&&longStop===0&&((SC.p-SC.p0)/L>=SC.need&&!SC.under||ml>=sel.laps-1&&!SC.under&&(SC.p-SC.p0)/L>=.8)||SC.state==='run'&&((SC.p-SC.p0)/L>=6.5||raceT-SC.t0>480)){
     SC.state='in';flagOn('v','SAFETY CAR kommt in die Box · Restart nach der Linie, nicht überholen',0);say('Safety Car geht in die Box',3);RD.say('Safety Car kommt in diesem Umlauf rein. Restart vorbereiten, Reifen und Bremsen warm halten.',2,'scin');SC.endLap=ml}
   if(SC.state==='in'&&SC.hidden&&ml>SC.endLap){SC.off();SC.lastEnd=raceT;flagOn('g','GRÜN · Restart, Rennen läuft',3);say('GRÜN',2);RD.say('Grün! Restart, volle Attacke.',2,'scgo')}
 };
@@ -3005,12 +3020,16 @@ SC.limit=function(c,v){
   const L=track.len,d=((SC.p-c.prog)%L+L)%L,dt=clamp(raceT-(SC._pt==null?raceT:SC._pt),0,.2);SC._pt=raceT;
   if(!SC.hidden&&c._scd!=null&&c._scd<25&&d>L-25&&c.v>SC.v+3){PEN(c,10,'Safety Car überholt');c._scd=null;return v}
   c._scd=d;
-  const cap=SC.vFor(c);
+  const cap=SC.vFor(c);c._scDl=clamp((c._scDl||0)*(1-.04*dt)+(1-c.v/Math.max(cap,8))*dt,-5,5);
   if(v>cap+6&&!SC.closed||v>cap+9){c._scO=(c._scO||0)+dt;if(c._scO>3.5){c._scO=0;PEN(c,5,'Zu schnell unter Safety Car')}if(!c._scW){c._scW=1;say('Safety Car: Tempo drosseln und Abstand halten',2.5)}}
   else c._scO=Math.max(0,(c._scO||0)-dt*.5);
   return v;
 };
 SC.draw=function(){SC.step()};
+SC.hud=function(){
+  if(!SC.on||!me||me.pit||state!=='race')return'';
+  const d=me._scDl||0,cap=SC.vFor(me),ok=d>=0;
+  return`<div style="margin-top:4px;font-size:12px;color:#fff">SC-Delta <b style="color:${ok?'#5be37d':'#ff5b5b'};font-size:15px">${d>=0?'+':'−'}${Math.abs(d).toFixed(1)} s</b><br><span style="opacity:.75">Soll max. ${Math.round(cap*3.6)} km/h · ${ok?'im Rahmen':'zu schnell!'}</span></div>`};
 /* ----- Rennleitung ----- */
 const PEN=(c,sec,reason)=>{
   if(S.steward==='nach'){INV.add(c,sec,4,false,reason,null);return}
@@ -3040,9 +3059,17 @@ INV.html=function(){
   return`<h2 style="margin-top:20px">Entscheidungen der Rennleitung</h2>${rows.map(o=>`<div class="opt" style="display:block${o.me?';border-left:3px solid var(--cyan)':''}">${o.txt}</div>`).join('')}`;
 };
 /* ----- Strategie-Assistent ----- */
+ST.dmgWhy=function(c){
+  if(!c||K.rally||mode==='tt')return null;
+  if(c.lost)return c.lost===1?(c.lostF?'Ein Vorderrad fehlt':'Ein Hinterrad fehlt'):c.lost+' Räder fehlen';
+  if(c.fwOff)return'Der Frontflügel ist ab';
+  if(c.dmg>.5)return'Schwerer Schaden am Auto ('+Math.round(c.dmg*100)+' %)';
+  return null;
+};
 ST.rate=t=>(typeof SU!=='undefined'&&SU&&SU.wear?SU.wear:1)*TYRES[t].wear/16*1.15;
 ST.compute=function(){
   const c=me;if(!c||mode==='tt'||K.rally||S.strat==='aus')return null;
+  const dw=ST.dmgWhy(c);if(dw&&c.lap<sel.laps)return{lap:c.lap,tyre:c.tyre,txt:'SOFORT Box: '+dw};
   const wetNow=sel.weather==='regen',left=Math.max(0,sel.laps-c.lap+1-((c.prog%track.len+track.len)%track.len)/track.len),r=c._wl||ST.rate(c.tyre);
   const need=left*r,have=1-c.wear;
   if(c.lap>=sel.laps)return{none:true,txt:'letzte Runde, kein Stopp'};
@@ -3054,6 +3081,7 @@ ST.compute=function(){
 };
 ST.update=function(){
   const c=me;if(!c||S.strat==='aus'||mode==='tt'||K.rally||state!=='race')return;
+  {const dk=ST.dmgWhy(c)||'';if(dk!==ST._dk){ST._dk=dk;ST.plan=ST.compute()}}
   if(c.lap!==ST.lap){
     if(ST.lap>=0&&c._ws!=null&&c.lap>1&&c.wear>c._ws&&c.tyre===c._wt)c._wl=c._wl?c._wl*.4+(c.wear-c._ws)*.6:c.wear-c._ws;
     if(c._wt!==c.tyre||c.wear<.02){c._wl=null}c._ws=c.wear;c._wt=c.tyre;ST.lap=c.lap;
