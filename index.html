@@ -1836,11 +1836,11 @@ function flagLogic(c){
   if(redT>0)return;
   const rules=S.rules!=='locker';
   // Rote Flagge: mehrere stehende Unfallautos blockieren die Strecke
-  if(mode==='race'&&state==='race'&&raceT>25&&stopped>=3){redFlag();return}
+  if(mode==='race'&&state==='race'&&raceT>25&&stopped>=3&&!MP.on){redFlag();return}
   // Virtuelle Safety-Car: ein Auto steht länger auf der Strecke
   if(mode==='race'&&state==='race'){
     SC.flag(c,stopped,longStop);
-    if(!vscOn&&!SC.on&&longStop>0&&stopped<3){vscOn=true;vscT=raceT;vscOver=0;c._vscPen=false;flagOn('v','VSC · Virtuelle Safety-Car: Tempo drosseln, kein Überholen, DRS gesperrt',0);say('Virtual Safety Car',3)}
+    if(!vscOn&&!SC.on&&!MP.on&&longStop>0&&stopped<3){vscOn=true;vscT=raceT;vscOver=0;c._vscPen=false;flagOn('v','VSC · Virtuelle Safety-Car: Tempo drosseln, kein Überholen, DRS gesperrt',0);say('Virtual Safety Car',3)}
     else if(vscOn&&!SC.on&&longStop===0&&raceT-vscT>12){vscOn=false;flagOff('v');flagOn('g','GRÜN · VSC beendet, Rennen läuft',3)}
     if(vscOn&&c.pit===0){const lim=track.lineV[c.i]*.65+3;if(c.v>lim)vscOver+=dtf;else vscOver=Math.max(0,vscOver-dtf*.5);if(vscOver>3&&!c._vscPen&&rules){c._vscPen=true;c.pen=(c.pen||0)+5;say('VSC-Verstoß: +5 s Strafe',3.5)}}
   }
@@ -1880,7 +1880,7 @@ function updateHud(dt){
   order=[...cars].sort((a,b)=>(a.done&&b.done)?a.done-b.done:a.done?-1:b.done?1:b.prog-a.prog);
   const pos=order.indexOf(me)+1;
   $('tower').innerHTML=order.map((o,i)=>{const gap=i?'+'+(Math.max(0,order[0].prog-o.prog)/Math.max(35,o.v)).toFixed(1):'Führt';
-    return `<div class="${o===me?'me':''}"><b>${i+1}</b><span class="sw" style="height:12px;margin:2px 0 0;background:#${o.team[1].toString(16).padStart(6,'0')}"></span>${o===me?(LV.on&&LV.name?LV.name.slice(0,3).toUpperCase():'DU'):o.name.split(' ')[1].slice(0,3).toUpperCase()}<em>${o.pit?'BOX':mode==='tt'?'':gap}</em></div>`}).join('');
+    return `<div class="${o===me?'me':''}"><b>${i+1}</b><span class="sw" style="height:12px;margin:2px 0 0;background:#${o.team[1].toString(16).padStart(6,'0')}"></span>${o===me?(LV.on&&LV.name?LV.name.slice(0,3).toUpperCase():'DU'):(o.name.split(' ')[1]||o.name).slice(0,3).toUpperCase()}<em>${o.pit?'BOX':mode==='tt'?'':gap}</em></div>`}).join('');
   const rec=records[recKey()];
   $('times').innerHTML=(mode==='tt'?'':`<b>P${pos}/${cars.length}</b> · `)+`Runde ${Math.max(1,c.lap)}${mode==='tt'?'':'/'+sel.laps}<strong>${fmt(c.lap?raceT-c.lapStart:0)}</strong>Letzte ${fmt(c.last)}<br>Beste ${fmt(c.best)}<br>${c.pen?`<span style="color:var(--gold)">Strafe +${c.pen} s</span><br>`:''}<span style="color:var(--purple)">Rekord ${fmt(rec)}</span><div id="sect">${[0,1,2].map(k=>{const live=c.lap&&k===c.sec,v=c.cur[k],cl=v?'s'+c.curC[k]:'',old=c.lastS[k];return `<div><i>S${k+1}</i><span class="${cl}">${v?fmtS(v):live?fmtS(raceT-c.secT):'–'}</span> <span class="s${c.lastC[k]||'y'}" style="opacity:.55;min-width:0">${old?fmtS(old):''}</span></div>`}).join('')}</div>${SC.hud()}`;
   if(track.rally&&c===me){const nm=track.rp[c.i].n;if(c._surf!==nm){if(c._surf)say('Belag: '+nm,2.2);c._surf=nm}}
@@ -1936,6 +1936,7 @@ function mainMenu(){
   <button class="tile" data-a="mode" data-v="tt">Zeitfahren<small>Allein gegen die Uhr</small></button>
   <button class="tile" data-a="career">Karriere<small>${cxCar.on?'Saison '+cxCar.yr+' · Lauf '+(cxCar.round+1)+' · '+cxEur(cxCar.money):'Mehrere Saisons, Entwicklung, Verträge'}</small></button>
   <button class="tile" data-a="sprint">Sprint-Wochenende<small>Sprint und Hauptrennen mit Gesamtwertung</small></button>
+  <button class="tile" data-a="mp">Mehrspieler<small>Live mit Freunden fahren (Raumcode)</small></button>
   <button class="tile" data-a="chal">Challenges<small>Tages- und Wochenaufgaben</small></button>
   <button class="tile" data-a="garage">Garage<small>Lackierung, Startnummer, Fahrername</small></button>
   <button class="tile" data-a="ach">Erfolge<small>${Object.keys(cxAch.u).length} von ${ACH.length} Pokalen</small></button>
@@ -1943,7 +1944,7 @@ function mainMenu(){
   <button class="tile" data-a="rec">Rekorde<small>Deine Bestzeiten</small></button>
   <button class="tile" data-a="set">Einstellungen<small>Grafik, Ton, Hilfen</small></button>
   <button class="tile" data-a="help">Steuerung<small>Tastatur, Gamepad, Touch</small></button>
-  </div>`,{mode:v=>{cxRestore();mode=v;teamMenu()},career:cxMenu,sprint:()=>{cxRestore();mode='race';CX.ctx={kind:'sprint',stage:0,pts:{}};teamMenu()},chal:cxChalMenu,ach:cxTrophies,garage:vhGarage,rec:recMenu,edit:()=>editor(),set:()=>settings(mainMenu),help:()=>help(mainMenu)});
+  </div>`,{mode:v=>{cxRestore();mode=v;teamMenu()},mp:()=>{cxRestore();MP.menu()},career:cxMenu,sprint:()=>{cxRestore();mode='race';CX.ctx={kind:'sprint',stage:0,pts:{}};teamMenu()},chal:cxChalMenu,ach:cxTrophies,garage:vhGarage,rec:recMenu,edit:()=>editor(),set:()=>settings(mainMenu),help:()=>help(mainMenu)});
 }
 /* ---------- Streckeneditor ---------- */
 const GROUND={forest:0x3f7d34,desert:0xc2a36b,alps:0x5d8a4e,city:0x6b6f73};
@@ -2206,7 +2207,7 @@ function mirInit(){
   const q=new T.Mesh(new T.PlaneGeometry(2,2),new T.MeshBasicMaterial({map:mirRT.texture,depthTest:false,depthWrite:false}));q.scale.x=-1;mirScene.add(q);   // Seitenverkehrt wie ein echter Spiegel
 }
 function renderAll(){
-  try{WX.step();TD.step();SC.draw();RD.tick();ST.update()}catch(e){}
+  try{WX.step();TD.step();SC.draw();RD.tick();ST.update();MP.tick()}catch(e){}
   try{const tm=$('times'),mn=$('mini');if(tm&&mn&&!hud.hidden){const y=tm.offsetTop+tm.offsetHeight+8;if(mn._y!==y){mn._y=y;mn.style.top=y+'px'}}}catch(e){}
   try{hlFrame()}catch(e){}
   const el=$('mirror'),want=S.mirror==='an'&&me&&(state==='race'||state==='count')&&!paused&&!hud.hidden;
@@ -2327,7 +2328,7 @@ function frame(now){
       const n=3,h=dt/n;
       for(let k=0;k<(redT>0?0:n);k++){
         if(state==='race')drivePlayer(h,inp);else driveAI(me,h);
-        for(const c of cars)if(c.ai)driveAI(c,h);
+        for(const c of cars){if(c.ai)driveAI(c,h);else if(c.remote)MP.drive(c,h)}
         collideAll();
       }
     }
@@ -2376,7 +2377,7 @@ const SPR=[8,7,6,5,4,3,2,1],PRIZE=[220,160,130,105,85,70,55,45,35,28,22,18,14,12
 const cxBtn=(a,v,t,cl)=>`<button ${cl?'class="'+cl+'" ':''}data-a="${a}"${v!==undefined?' data-v="'+v+'"':''}>${t}</button>`;
 function cxBackup(){if(!CX.bak)CX.bak=Object.assign({},sel)}
 function cxRestore(){if(CX.bak){Object.assign(sel,CX.bak);CX.bak=null;save('apex-sel',sel);K=CLS[sel.cls]||CLS.F}CX.ctx=null}
-{const _mm=mainMenu;mainMenu=function(){cxRestore();try{WX.restore()}catch(e){}_mm()}}
+{const _mm=mainMenu;mainMenu=function(){try{MP.leave()}catch(e){}cxRestore();try{WX.restore()}catch(e){}_mm()}}
 {const _su=suCalc;suCalc=function(){_su();CX.up();VH.su()}}
 CX.up=function(){   // Entwicklungsstand und Teamstärke wirken nur in der Karriere
   const x=CX.ctx;if(!x||x.kind!=='career'||typeof SU==='undefined'||!SU)return;
@@ -2557,7 +2558,7 @@ CX.pre=function(){
   if(x.kind==='sprint'){if(x.mainLaps===undefined)x.mainLaps=sel.laps;sel.laps=x.stage===0?Math.min(x.mainLaps,Math.max(2,Math.round(x.mainLaps/3))):x.mainLaps}
 };
 CX.post=function(){
-  try{WX.start();SC.reset();RD.st={};RD.q=[];RD.last=-99;RD.hideT=0;ST.plan=null;ST.lap=-1;INV.reset()}catch(e){}
+  try{WX.start();SC.reset();RD.st={};RD.q=[];RD.last=-99;RD.hideT=0;ST.plan=null;ST.lap=-1;INV.reset();MP.post()}catch(e){}
   VH.post();lvDecor(me);me.grid=cars.indexOf(me)+1;const x=CX.ctx;if(!x)return;
   if(x.kind==='career'){const f=Math.min(1.04,1+.004*(cxCar.yr-1));cars.forEach(c=>{if(c.ai)c.skill*=f})}
   if(x.kind==='daily'&&!qualiRun){x.n=0;x.laps=[];x.g=1.0;x.s=1.04;x.b=1.09;let base=0;for(let i=0;i<track.N;i++)base+=track.ds/(track.lineV[i]*.965);if(sel.weather==='regen')base/=.84;x.ref=base;
@@ -2993,7 +2994,7 @@ SC.deploy=function(){
 };
 SC.flag=function(c,stopped,longStop){
   if(S.sc==='aus'||K.rally||mode==='tt'||state!=='race'||raceT<8||typeof PIT==='undefined')return;
-  if(!SC.on){if(redT<=0&&raceT-SC.lastEnd>40&&Math.max(...cars.map(o=>o.lap||0))<=sel.laps&&(stopped>=2||(longStop>0&&SC.roll<.55)))SC.deploy();return}
+  if(!SC.on){if(redT<=0&&raceT-SC.lastEnd>40&&!MP.on&&Math.max(...cars.map(o=>o.lap||0))<=sel.laps&&(stopped>=2||(longStop>0&&SC.roll<.55)))SC.deploy();return}
   const L=track.len,live=cars.filter(o=>!o.pit&&!o.done);let lead=live[0];for(const o of live)if(!lead||o.prog>lead.prog)lead=o;
   const ml=Math.max(...cars.map(o=>o.lap||0));
   if(SC.closed&&ml>SC.lapStart){SC.closed=false;RD.say('Boxengasse ist wieder offen. Günstiger Stopp möglich.',1,'scopen');ST.react('sc')}
@@ -3102,6 +3103,113 @@ const wetTy=p=>p.tyre;
 ST.hud=function(){
   if(S.strat==='aus'||!me||mode==='tt'||K.rally||!ST.plan)return'';
   return`<br>Strategie: <b>${ST.plan.txt}</b>`;
+};
+
+/* ---------- Mehrspieler (Raum-Funktion des Artefakts) ---------- */
+var MP={on:false,r:null,code:'',name:'',lobby:false,bak:null,roster:null,idx:0,lastGo:0,tx:0,unsub:null,msg:''};
+MP.getName=()=>{let n='';try{n=localStorage.getItem('kgp-mpname')||''}catch(e){}return n||('Fahrer'+Math.floor(10+Math.random()*90))};
+MP.clean=s=>String(s||'').replace(/[^\p{L}\p{N} ._-]/gu,'').slice(0,14)||'Fahrer';
+MP.players=()=>{if(!MP.r)return[];return[...MP.r.peers()].filter(p=>p.kind==='viewer'&&p.presence&&p.presence.mp===1).sort((a,b)=>a.peer<b.peer?-1:1)};
+MP.host=()=>{const l=MP.players();return l.length?l[0]:null};
+MP.isHost=()=>{const h=MP.host();return!!h&&h.isMe};
+MP.cfg={cls:'GT',tr:0,laps:3,wx:'trocken',tm:'tag'};
+MP.menu=async function(){
+  state='menu';hud.hidden=true;
+  let room=null;try{room=window.claude&&claude.use?await claude.use('room'):null}catch(e){}
+  if(!room){show(`<h2>Mehrspieler</h2><p class="sub">Der Mehrspieler braucht die Live-Raum-Funktion des Artefakts. Sie steht nur Personen zur Verfügung, die angemeldet sind und Zugriff auf dieses Artefakt haben (Teilen-Menü: Organisation oder eingeladene Gäste). Über einen öffentlichen Link oder offline ist sie nicht erreichbar.</p><div class="grid"><button data-a="b">Zurück</button></div>`,{b:mainMenu});return}
+  MP.room=room;MP.name=MP.getName();
+  const rc=()=>Math.random().toString(36).slice(2,6);
+  show(`<h2>Mehrspieler</h2><p class="sub">Alle Spieler öffnen dieses Artefakt, geben denselben Raumcode ein und treten bei. Der Gastgeber wählt Strecke und Klasse. Jeder fährt am eigenen Gerät, die Autos der anderen siehst du live.</p>
+  <div class="grid" style="grid-template-columns:repeat(auto-fill,minmax(240px,1fr))">
+   <label class="ch"><span>Dein Name</span><input id="mpn" maxlength="14" value="${MP.name.replace(/"/g,'')}" style="width:100%;padding:12px;border-radius:12px;border:1px solid rgba(255,255,255,.25);background:rgba(255,255,255,.08);color:inherit;font-size:16px"></label>
+   <label class="ch"><span>Raumcode (4–12 Zeichen)</span><input id="mpc" maxlength="12" value="${rc()}" style="width:100%;padding:12px;border-radius:12px;border:1px solid rgba(255,255,255,.25);background:rgba(255,255,255,.08);color:inherit;font-size:16px;text-transform:lowercase"></label>
+  </div><div class="grid" style="margin-top:12px"><button data-a="j" class="on">Raum betreten</button><button data-a="b">Zurück</button></div>`,
+  {b:mainMenu,j:()=>{MP.name=MP.clean($('mpn').value);const c=($('mpc').value||'').toLowerCase().replace(/[^a-z0-9]/g,'').slice(0,12);if(c.length<4){$('mpc').style.borderColor='#ff5b5b';return}try{localStorage.setItem('kgp-mpname',MP.name)}catch(e){}MP.join(c)}});
+};
+MP.join=async function(code){
+  MP.code=code;MP.msg='Verbinde …';MP.lobby=true;MP.lastGo=0;MP.drawLobby();
+  try{MP.r=await MP.room.join('kgp-'+code)}catch(e){MP.lobby=false;show(`<h2>Mehrspieler</h2><p class="sub">Raum konnte nicht betreten werden (${String(e&&e.code||e&&e.message||'Fehler').slice(0,60)}).</p><div class="grid"><button data-a="b">Zurück</button></div>`,{b:MP.menu});return}
+  MP.r.presence({mp:1,n:MP.name,go:null});MP.msg='';
+  MP.jt=performance.now();MP.unsub=MP.r.onPeers(()=>{if(!MP.lobby)return;if(performance.now()-MP.jt<2200){const h=MP.host();if(h&&h.presence.go&&h.presence.go.id)MP.lastGo=Math.max(MP.lastGo,h.presence.go.id)}else MP.checkGo();if(MP.lobby)MP.drawLobby()});
+  MP.drawLobby();
+};
+MP.drawLobby=function(){
+  if(!MP.lobby||state!=='menu')return;
+  if(ui.querySelector('input:focus,select:focus'))return;
+  const pl=MP.players(),isH=MP.isHost(),h=MP.host(),hc=h&&h.presence.cfg;
+  const c=isH?MP.cfg:(hc||MP.cfg);
+  const trk=TRACKS.map((t,i)=>`<option value="${i}" ${+c.tr===i?'selected':''}>${t.n}</option>`).join('');
+  const sl=(id,l,o,v)=>`<label class="ch"><span>${l}</span><select id="${id}" ${isH?'':'disabled'} style="width:100%;padding:12px;border-radius:12px;border:1px solid rgba(255,255,255,.25);background:rgba(20,24,40,.85);color:inherit;font-size:16px">${o.map(x=>`<option value="${x[0]}" ${String(x[0])===String(v)?'selected':''}>${x[1]}</option>`).join('')}</select></label>`;
+  show(`<h2>Raum „${MP.code}“</h2><p class="sub">${MP.msg||(pl.length<2?'Warte auf weitere Spieler … Teile den Code '+MP.code+' mit deinen Freunden.':pl.length+' Spieler im Raum')}</p>
+  <div class="grid" style="grid-template-columns:repeat(auto-fill,minmax(180px,1fr))">${pl.map((p,i)=>`<div class="tile" style="cursor:default"><b>${i+1}. ${String(p.presence.n||'Fahrer').replace(/[<>&"]/g,'')}${p.isMe?' (du)':''}</b><small>${i===0?'Gastgeber':'Mitfahrer'}</small></div>`).join('')}</div>
+  <div class="grid" style="margin-top:12px;grid-template-columns:repeat(auto-fill,minmax(200px,1fr))">
+   <label class="ch"><span>Strecke</span><select id="mpt" ${isH?'':'disabled'} style="width:100%;padding:12px;border-radius:12px;border:1px solid rgba(255,255,255,.25);background:rgba(20,24,40,.85);color:inherit;font-size:16px">${trk}</select></label>
+   ${sl('mpk','Klasse',[['F','Formel'],['GT','GT'],['LM','Le Mans']],c.cls)}
+   ${sl('mpl','Runden',[[1,'1'],[3,'3'],[5,'5'],[10,'10']],c.laps)}
+   ${sl('mpw','Wetter',[['trocken','Trocken'],['regen','Regen']],c.wx)}
+   ${sl('mpd','Tageszeit',[['tag','Tag'],['abend','Abend'],['nacht','Nacht']],c.tm)}
+  </div>
+  <div class="grid" style="margin-top:12px">${isH?`<button data-a="go" class="on" ${pl.length<2?'disabled style="opacity:.5"':''}>Rennen starten</button>`:'<button disabled style="opacity:.6">Der Gastgeber startet das Rennen</button>'}<button data-a="lv">Raum verlassen</button></div>`,
+  {go:MP.start,lv:()=>{MP.leave();mainMenu()}});
+  if(isH){const rd=()=>{MP.cfg={tr:+$('mpt').value,cls:$('mpk').value,laps:+$('mpl').value,wx:$('mpw').value,tm:$('mpd').value};MP.r.presence({cfg:MP.cfg})};
+    ['mpt','mpk','mpl','mpw','mpd'].forEach(id=>$(id).onchange=rd);if(!(h&&h.presence.cfg))MP.r.presence({cfg:MP.cfg})}
+};
+MP.start=function(){
+  const pl=MP.players();if(!MP.isHost()||pl.length<2)return;
+  MP.r.presence({cfg:MP.cfg,go:{id:Date.now(),cfg:MP.cfg,ro:pl.slice(0,20).map(p=>[p.peer,String(p.presence.n||'Fahrer').slice(0,14)])}});
+};
+MP.checkGo=function(){
+  const h=MP.host();if(!h||!h.presence.go||!MP.lobby)return;const g=h.presence.go;
+  if(!g.id||g.id<=MP.lastGo||Math.abs(Date.now()-g.id)>20000&&false)return;
+  const mine=(g.ro||[]).findIndex(r=>r[0]===MP.r.peers().find(p=>p.isMe&&p.sameTab).peer);
+  if(mine<0)return;
+  MP.lastGo=g.id;MP.begin(g,mine);
+};
+MP.begin=function(g,idx){
+  MP.bak=JSON.stringify(sel);MP.roster=g.ro;MP.idx=idx;MP.on=true;MP.lobby=false;MP.rt={};
+  const c=g.cfg||{};Object.assign(sel,{track:clamp(+c.tr||0,0,TRACKS.length-1),cls:CLS[c.cls]?c.cls:'GT',laps:clamp(+c.laps||3,1,20),weather:c.wx==='regen'?'regen':'trocken',time:['tag','abend','nacht'].includes(c.tm)?c.tm:'tag',wxdyn:'aus',quali:'aus',grid:idx+1,tyre:c.wx==='regen'?'I':sel.tyre});
+  if(sel.weather!=='regen'&&sel.tyre==='I')sel.tyre='M';
+  if(sel.cls==='RA')sel.cls='GT';
+  CX.ctx=null;mode='race';
+  startSession();
+};
+MP.post=function(){
+  if(!MP.on)return;
+  const ro=MP.roster,n=ro.length,keep=new Set([me]);
+  for(let j=0;j<n;j++){if(j===MP.idx)continue;const c=cars[j];if(!c)continue;c.remote=true;c.ai=false;c.rp=ro[j][0];c.name=ro[j][1];keep.add(c);c.mpLast=0}
+  for(const c of [...cars])if(!keep.has(c)){scene.remove(c.mesh);cars.splice(cars.indexOf(c),1)}
+  order=[...cars];
+  MP.tx=0;
+};
+MP.leave=function(){
+  try{if(MP.unsub)MP.unsub()}catch(e){}MP.unsub=null;
+  try{if(MP.r){MP.r.presence({mp:null,go:null,cfg:null});MP.r.leave()}}catch(e){}
+  MP.r=null;MP.lobby=false;MP.on=false;
+  if(MP.bak){try{Object.assign(sel,JSON.parse(MP.bak));save('apex-sel',sel)}catch(e){}MP.bak=null}
+};
+MP.tick=function(){
+  if(!MP.on||!MP.r||!me||(state!=='race'&&state!=='count'&&state!=='end'))return;
+  const t=performance.now();
+  if(t-MP.tx<70)return;MP.tx=t;
+  const r1=v=>Math.round(v*10)/10,r2=v=>Math.round(v*100)/100;
+  MP.r.presence({x:r1(me.x),z:r1(me.z),h:r2(me.h),v:r1(me.v),i:me.i,l:r2(me.lat),p:r1(me.prog),lp:me.lap,pt:me.pit?1:0,ty:me.tyre,dm:r2(me.dmg||0),dn:me.done?r2(me.done):0,bl:r2(me.best||0),pn:r1(me.pen||0),fw:me.fwOff?1:0,st:state==='race'||state==='end'?1:0});
+};
+MP.drive=function(c,h){
+  const peer=MP.r&&MP.r.peers().find(p=>p.peer===c.rp);
+  if(!peer||!peer.presence||peer.presence.x===undefined){
+    if(!c.mpLast)c.mpLast=performance.now();
+    if(performance.now()-c.mpLast>4000&&state==='race'){c.remote=false;c.ai=true;say(c.name+' hat das Rennen verlassen · KI übernimmt',3)}
+    return}
+  const s=peer.presence;c.mpLast=performance.now();
+  if(c.done)return;
+  const age=Math.min(.35,(Date.now()-peer.updatedAt)/1000),v=+s.v||0,hh=+s.h||0;
+  const tx=s.x+Math.sin(hh)*v*age,tz=s.z+Math.cos(hh)*v*age;
+  const k=1-Math.exp(-16*h);
+  if(Math.hypot(tx-c.x,tz-c.z)>40){c.x=tx;c.z=tz;c.h=hh}else{c.x+=(tx-c.x)*k;c.z+=(tz-c.z)*k;let dh=hh-c.h;dh=Math.atan2(Math.sin(dh),Math.cos(dh));c.h+=dh*k}
+  c.v+=(v-c.v)*k;c.lat=+s.l||0;c.i=clamp(+s.i||0,0,track.N-1);
+  {const L=track.len;advance(c,(((+s.p||0)+v*age)%L+L)%L)}c.pit=s.pt?3:0;
+  if(s.ty&&TYRES[s.ty])c.tyre=s.ty;c.dmg=+s.dm||0;c.fwOff=!!s.fw;c.pen=+s.pn||0;
+  c.braking=false;
 };
 
 mainMenu();
